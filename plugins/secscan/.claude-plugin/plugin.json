@@ -1,0 +1,10 @@
+{
+  "name": "secscan",
+  "version": "1.1.2",
+  "description": "Review local secscan reports and run an existing secscan installation on authorized source code.",
+  "author": { "name": "felixman255-droid" },
+  "homepage": "https://github.com/felixman255-droid/secscan",
+  "repository": "https://github.com/felixman255-droid/secscan",
+  "license": "MIT",
+  "keywords": ["security", "sast", "dependencies", "audit"]
+}

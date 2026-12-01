@@ -1,5 +1,5 @@
 ---
-name: secscan
+name: "secscan"
 description: "Varredura de segurança local no código do próprio usuário: segredos commitados (gitleaks), CVEs em dependências (osv-scanner), SAST (semgrep) e misconfig de infraestrutura (trivy), num relatório único. Usar para escanear ou auditar a segurança de um projeto, procurar chave ou token vazado, checar vulnerabilidade em dependências, rodar SAST, revisar Dockerfile/k8s/Terraform, ou quando invocarem /secscan."
 agent_created: true
 ---

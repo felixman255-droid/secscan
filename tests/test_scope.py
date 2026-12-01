@@ -113,7 +113,7 @@ class TestSemgrepAbort(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out = Path(td)
 
-            def falso(cmd, label, timeout=1800, stream=False, cwd=None):
+            def falso(cmd, label, timeout=1800, stream=False, cwd=None, env=None):
                 if conteudo is not None:
                     (out / "semgrep.json").write_text(conteudo, encoding="utf-8")
                 return rc, saida, 12.0

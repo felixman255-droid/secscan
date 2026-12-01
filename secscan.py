@@ -140,18 +140,80 @@ def short(text: str, n: int) -> str:
     return (cut or t[:n]).rstrip(",.;:") + "..."
 
 
-def run(cmd, label, timeout=1800, stream=False, cwd=None):
-    """Executa um comando e devolve (rc, saida, segundos). Nunca levanta excecao."""
-    t0 = time.time()
+def short_temp() -> Path:
+    """Pasta de TEMP curta para o semgrep-core.
+
+    O core falha com rc=1 quando o caminho de TEMP e longo (o limite pratico
+    fica perto de 90 caracteres no Windows). A pasta vive em HOME, que e curto
+    por construcao, e e criada na primeira chamada.
+    """
+    base = HOME / "cache" / "tmp"
+    base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def semgrep_env():
+    """Ambiente do semgrep, com TEMP/TMP curtos e visiveis ao filho."""
+    env = os.environ.copy()
+    tmp = str(short_temp())
+    env["TEMP"] = env["TMP"] = tmp
+    return env
+
+
+def kill_tree(proc) -> bool:
+    """Mata o processo e os filhos. Devolve True se o sistema aceitou."""
+    if IS_WIN:
+        try:
+            r = subprocess.run(["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                               capture_output=True, text=True, timeout=20)
+            if r.returncode == 0:
+                return True
+        except (OSError, subprocess.SubprocessError):
+            pass
+        proc.kill()
+        return False
     try:
-        p = subprocess.run([str(c) for c in cmd], timeout=timeout,
-                           capture_output=not stream, text=True, cwd=cwd,
-                           encoding="utf-8", errors="replace")
-        out = "" if stream else (p.stdout or "") + (p.stderr or "")
-        return p.returncode, out, time.time() - t0
+        import signal
+        os.killpg(os.getpgid(proc.pid), getattr(signal, "SIGKILL", signal.SIGTERM))
+        return True
+    except (ProcessLookupError, PermissionError, OSError):
+        proc.kill()
+        return False
+
+
+def run(cmd, label, timeout=1800, stream=False, cwd=None, env=None):
+    """Executa um comando e devolve (rc, saida, segundos). Nunca levanta excecao.
+
+    O timeout mata a arvore inteira. `subprocess.run(timeout=...)` mata so o
+    processo lancado; o neto (o semgrep-core) sobrevive, continua a segurar a
+    pasta e o run seguinte encontra o ambiente ocupado. Por isso o filho arranca
+    no seu proprio grupo e o timeout faz kill da arvore.
+    """
+    t0 = time.time()
+    kwargs = {}
+    if IS_WIN:
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        p = subprocess.Popen(
+            [str(c) for c in cmd],
+            stdout=None if stream else subprocess.PIPE,
+            stderr=None if stream else subprocess.STDOUT,
+            text=True, cwd=cwd, encoding="utf-8", errors="replace",
+            env=env, **kwargs)
     except FileNotFoundError:
         return 127, f"binario nao encontrado: {cmd[0]}", 0.0
+    try:
+        out, _ = p.communicate(timeout=timeout)
+        return p.returncode, ("" if stream else (out or "")), time.time() - t0
     except subprocess.TimeoutExpired:
+        kill_tree(p)
+        try:
+            p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
         return 124, f"{label}: timeout de {timeout}s", time.time() - t0
 
 
@@ -858,14 +920,16 @@ def scan_code(target, outdir, configs, verbose):
     report = outdir / "semgrep.json"
     cmd = semgrep_cmd(target, report, configs)
 
-    rc, out, dt = run(cmd, "semgrep", stream=verbose)
+    rc, out, dt = run(cmd, "semgrep", stream=verbose, env=semgrep_env())
     texto = (report.read_text(encoding="utf-8", errors="replace")
              if report.exists() else "")
     if not texto.strip():
         # abortou sem gravar: o que explica e o processo, nao o parser.
         # Fica o FIM da saida, onde o erro costuma estar.
         fim = " ".join(out.split())[-250:] or "sem saida"
-        return [], STATUS_FAIL, f"semgrep sem relatorio (rc={rc}, {dt:.0f}s): {fim}", dt
+        return [], STATUS_FAIL, (
+            f"semgrep sem relatorio (rc={rc}, {dt:.0f}s, "
+            f"TEMP={len(str(short_temp()))}): {fim}"), dt
     try:
         data = json.loads(texto)
         findings = fill_snippets(parse_semgrep(data, configs))

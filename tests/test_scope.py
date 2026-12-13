@@ -212,6 +212,8 @@ class TestScopeSection(unittest.TestCase):
         for camada in ("gitleaks", "trivy", "osv-scanner"):
             for d in s.SKIP_DIRS:
                 self.assertIn(f"`{d}`", self._linha(md, camada))
+        self.assertIn("supabase", self._linha(md, "rls"))
+        self.assertIn(".next", self._linha(md, "bundle"))
         sg = self._linha(md, "semgrep")
         for d in s.SEMGREP_EXCLUDES:
             self.assertIn(f"`{d}`", sg)
@@ -228,15 +230,15 @@ class TestScopeSection(unittest.TestCase):
             s.SEMGREP_EXCLUDES = original
 
     def test_history_state(self):
-        self.assertIn("nao lido", self._linha(self._md(), "gitleaks"))
-        self.assertNotIn("nao lido", self._linha(self._md(history=True), "gitleaks"))
+        self.assertIn("não lido", self._linha(self._md(), "gitleaks"))
+        self.assertNotIn("não lido", self._linha(self._md(history=True), "gitleaks"))
 
     def test_semgrepignore_in_target_is_declared(self):
         self.assertIn(".semgrepignore", self._md(semgrepignore=True))
 
     def test_target_named_like_skip_dir_is_declared_for_osv(self):
         md = self._md(target="/p/build", name="build")
-        self.assertIn("nao excluida", self._linha(md, "osv-scanner"))
+        self.assertIn("não é excluída", self._linha(md, "osv-scanner"))
 
 
 @unittest.skipUnless(s.GITLEAKS.exists(), "gitleaks nao instalado")

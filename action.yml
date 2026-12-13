@@ -1,0 +1,141 @@
+name: secscan
+description: >-
+  Deterministic, local security scan (secrets, dependencies, SAST, IaC,
+  client-bundle leaks, Supabase RLS). Fails closed: a broken layer is exit 2,
+  never "clean".
+author: felixman255-droid
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  path:
+    description: Project path to scan, relative to the workspace.
+    required: false
+    default: "."
+  fail-on:
+    description: Lowest severity that fails the job (critical|high|medium|low|never).
+    required: false
+    default: "high"
+  fail-on-score:
+    description: Fail when the 0-100 score is below this value (0 disables).
+    required: false
+    default: "0"
+  since:
+    description: Only report findings in files changed since this git ref.
+    required: false
+    default: ""
+  history:
+    description: Also scan the full git history for secrets (requires fetch-depth 0).
+    required: false
+    default: "false"
+  profile:
+    description: default | vibe (fails on medium; bundle, RLS and compose rules run by default).
+    required: false
+    default: "default"
+  args:
+    description: Extra arguments passed to secscan.py.
+    required: false
+    default: ""
+  out:
+    description: Output directory (defaults to a temp dir).
+    required: false
+    default: ""
+
+outputs:
+  exit-code:
+    description: secscan exit code (0 clean, 1 findings, 2 incomplete scan).
+    value: ${{ steps.scan.outputs.exit_code }}
+  report:
+    description: Path to relatorio.md.
+    value: ${{ steps.scan.outputs.report }}
+  findings:
+    description: Path to findings.json (stable schema for agents).
+    value: ${{ steps.scan.outputs.findings }}
+  sarif:
+    description: Path to secscan.sarif (upload with codeql-action/upload-sarif).
+    value: ${{ steps.scan.outputs.sarif }}
+  score:
+    description: Security score 0-100.
+    value: ${{ steps.scan.outputs.score }}
+
+runs:
+  using: composite
+  steps:
+    - name: Cache secscan binaries and venv
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ github.action_path }}/bin
+          ${{ github.action_path }}/.venv
+        key: secscan-${{ runner.os }}-${{ runner.arch }}-v1
+
+    - name: Install secscan
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ ! -x "${{ github.action_path }}/bin/trivy" ] \
+           || [ ! -d "${{ github.action_path }}/.venv" ]; then
+          bash "${{ github.action_path }}/install.sh"
+        fi
+
+    - name: Scan
+      id: scan
+      shell: bash
+      continue-on-error: true
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        SCAN_OUT: ${{ inputs.out }}
+        SCAN_FAIL_ON: ${{ inputs.fail-on }}
+        SCAN_FAIL_ON_SCORE: ${{ inputs.fail-on-score }}
+        SCAN_SINCE: ${{ inputs.since }}
+        SCAN_HISTORY: ${{ inputs.history }}
+        SCAN_PROFILE: ${{ inputs.profile }}
+        SCAN_ARGS: ${{ inputs.args }}
+      run: |
+        set -uo pipefail
+        out="$SCAN_OUT"
+        if [ -z "$out" ]; then out="$RUNNER_TEMP/secscan-report"; fi
+        args=("$SCAN_PATH" --out "$out" --fail-on "$SCAN_FAIL_ON")
+        if [ "$SCAN_FAIL_ON_SCORE" != "0" ]; then
+          args+=(--fail-on-score "$SCAN_FAIL_ON_SCORE")
+        fi
+        if [ -n "$SCAN_SINCE" ]; then args+=(--since "$SCAN_SINCE"); fi
+        if [ "$SCAN_HISTORY" = "true" ]; then args+=(--history); fi
+        args+=(--profile "$SCAN_PROFILE")
+        # shellcheck disable=SC2206
+        args+=($SCAN_ARGS)
+
+        set +e
+        bash "${{ github.action_path }}/secscan.sh" "${args[@]}"
+        code=$?
+        set -e
+
+        latest="$(find "$out" -mindepth 1 -maxdepth 1 -type d -print 2>/dev/null | sort | tail -1)"
+        if [ -z "$latest" ]; then
+          # a varredura nao chegou a gravar relatorio: nao inventar caminho
+          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
+          echo "report=" >> "$GITHUB_OUTPUT"
+          echo "findings=" >> "$GITHUB_OUTPUT"
+          echo "sarif=" >> "$GITHUB_OUTPUT"
+          echo "score=" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        {
+          echo "exit_code=$code"
+          echo "report=$latest/relatorio.md"
+          echo "findings=$latest/findings.json"
+          echo "sarif=$latest/secscan.sarif"
+          echo "score=$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['score'])" "$latest/score.json" 2>/dev/null || echo "")"
+        } >> "$GITHUB_OUTPUT"
+        exit 0
+
+    - name: Fail closed
+      if: steps.scan.outputs.exit_code != '0'
+      shell: bash
+      run: |
+        echo "secscan exit ${{ steps.scan.outputs.exit_code }} - see ${{ steps.scan.outputs.report }}"
+        if [ "${{ steps.scan.outputs.exit_code }}" = "2" ]; then
+          echo "::error::secscan could not complete every layer. Do not read this as clean."
+        fi
+        exit 1

@@ -1,0 +1,37 @@
+{
+  "results": [
+    {
+      "source": {"path": "requirements.txt", "type": "lockfile"},
+      "packages": [
+        {
+          "package": {"name": "pyyaml", "version": "5.1.0", "ecosystem": "PyPI"},
+          "groups": [
+            {
+              "ids": ["PYSEC-2020-176"],
+              "aliases": ["CVE-2020-1747"],
+              "max_severity": "9.8"
+            }
+          ],
+          "vulnerabilities": [
+            {
+              "id": "PYSEC-2020-176",
+              "summary": "Arbitrary code execution in pyyaml",
+              "database_specific": {"cwe_ids": ["CWE-20"]},
+              "affected": [
+                {
+                  "ranges": [
+                    {
+                      "type": "ECOSYSTEM",
+                      "events": [{"introduced": "0"}, {"fixed": "5.4"}]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "experimental_config": {}
+}

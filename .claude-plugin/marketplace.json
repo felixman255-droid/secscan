@@ -6,7 +6,7 @@
     {
       "name": "secscan",
       "source": "./",
-      "description": "Local security scan in one report: leaked secrets, vulnerable dependencies, code analysis and infrastructure misconfiguration."
+      "description": "Deterministic, local security scan in one fail-closed report: leaked secrets, vulnerable dependencies, code analysis, infrastructure misconfiguration, client-bundle leaks and Supabase RLS."
     }
   ]
 }

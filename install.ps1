@@ -66,11 +66,13 @@ Assert-Hash $trvZip $trvSha["64bit"] "trivy"
 Expand-Archive -Path $trvZip -DestinationPath $tmp -Force
 Move-Item -Force (Join-Path $tmp "trivy.exe") (Join-Path $bin "trivy.exe")
 
-Write-Host "> semgrep (venv isolado)"
+Write-Host "> semgrep (venv isolado, versao fixa)"
 & python -m venv (Join-Path $dest ".venv")
 $py = Join-Path $dest ".venv\Scripts\python.exe"
 & $py -m pip install --quiet --upgrade pip
-& $py -m pip install --quiet semgrep
+# Versao fixa: o parser depende do formato JSON e das mensagens desta versao.
+# Trocar exige revalidar com: python -m unittest discover -s tests
+& $py -m pip install --quiet "semgrep==1.187.0"
 $semgrep = Join-Path $dest ".venv\Scripts\semgrep.exe"
 
 Write-Host "> pre-cache dos rulesets (permite rodar offline depois)"

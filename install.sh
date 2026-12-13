@@ -102,10 +102,12 @@ tar -xzf "$TMP/trv.tar.gz" -C "$TMP" trivy
 mv -f "$TMP/trivy" "$BIN/trivy"
 chmod +x "$BIN/trivy"
 
-echo "> semgrep (venv isolado)"
+echo "> semgrep (venv isolado, versao fixa)"
 python3 -m venv "$DEST/.venv"
 "$DEST/.venv/bin/python" -m pip install --quiet --upgrade pip
-"$DEST/.venv/bin/python" -m pip install --quiet semgrep
+# Versao fixa: o parser depende do formato JSON e das mensagens desta versao.
+# Trocar exige revalidar com: python -m unittest discover -s tests
+"$DEST/.venv/bin/python" -m pip install --quiet "semgrep==1.187.0"
 
 echo "> pre-cache dos rulesets (permite rodar offline depois)"
 for pack in p/default p/nodejs p/python p/golang p/java p/ruby p/php p/rust p/csharp; do

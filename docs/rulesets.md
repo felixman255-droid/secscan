@@ -45,15 +45,15 @@ execução com eles precisa de rede.
 
 Como o Trivy não escaneia compose, `examples/compose-rules.yml` traz regras de Semgrep para o
 que mais importa nesses arquivos: `privileged: true`, socket do Docker montado,
-`network_mode: host` e `user: root`.
+`network_mode: host` e `user: root`. Elas são carregadas **automaticamente** quando o projeto
+tem `docker-compose.yml`; não é preciso passar nada.
 
 ```bash
-./secscan.sh ../meu-projeto \
-  --semgrep-config p/default,examples/compose-rules.yml
+./secscan.sh ../meu-projeto          # compose detectado: regras entram sozinhas
 ```
 
 Entra na camada SAST que já existe, herdando fingerprint de baseline, mapeamento de severidade e
-saída SARIF — sem código novo. É opt-in de propósito: são regras estruturais de YAML, não um
+saída SARIF — sem código novo. São regras estruturais de YAML, não um
 parser de compose, e por isso **não** resolvem `extends`, âncoras/merge (`<<: *defaults`) nem
 valores alternativos como `privileged: "true"` entre aspas.
 

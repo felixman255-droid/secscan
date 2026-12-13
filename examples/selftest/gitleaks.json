@@ -1,0 +1,10 @@
+[
+  {
+    "RuleID": "aws-access-token",
+    "Description": "Identified a pattern that may indicate AWS credentials",
+    "File": "app.py",
+    "StartLine": 5,
+    "Secret": "AKIAIOSFODNN7EXAMPLE",
+    "Match": "aws_access_key_id = AKIAIOSFODNN7EXAMPLE"
+  }
+]

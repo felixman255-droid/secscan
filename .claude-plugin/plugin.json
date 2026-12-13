@@ -1,7 +1,7 @@
 {
   "name": "secscan",
-  "version": "1.1.2",
-  "description": "Local security scan in one report: leaked secrets (gitleaks), vulnerable dependencies (osv-scanner), code analysis (semgrep) and infrastructure misconfiguration (trivy).",
+  "version": "1.2.0",
+  "description": "Deterministic, local security scan in one fail-closed report: leaked secrets, vulnerable dependencies, code analysis, infrastructure misconfiguration, client-bundle leaks and missing Supabase RLS.",
   "author": { "name": "felixman255-droid" },
   "homepage": "https://github.com/felixman255-droid/secscan",
   "repository": "https://github.com/felixman255-droid/secscan",

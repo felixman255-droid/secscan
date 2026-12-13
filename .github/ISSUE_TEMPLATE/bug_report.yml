@@ -1,0 +1,83 @@
+name: Bug report
+description: Something is wrong with a scan, a report or the installer.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste a real secret.** Use a fake value with the same shape.
+        For a vulnerability in secscan itself, use the private advisory form
+        (see SECURITY.md) instead of this issue.
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of bug is it?
+      options:
+        - False "clean" (a scan said clean when a layer did not run)
+        - Wrong or missing finding
+        - Crash or traceback
+        - Report/JSON/SARIF output is wrong
+        - Installer or binary verification
+        - Documentation
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: secscan version
+      description: From `.claude-plugin/plugin.json`, the commit, or the tag.
+      placeholder: "1.2.0 / commit abc1234"
+    validations:
+      required: true
+
+  - type: input
+    id: os
+    attributes:
+      label: OS and Python
+      placeholder: "Windows 11, Python 3.12.4 / Ubuntu 24.04, Python 3.11.9"
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command line, with paths replaced if needed.
+      render: shell
+      placeholder: ./secscan.sh ../my-project --history
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Paste the exit code and the layer table. Redact secrets and private paths.
+    validations:
+      required: true
+
+  - type: textarea
+    id: selftest
+    attributes:
+      label: Output of `./secscan.sh --selftest`
+      render: text
+      placeholder: "12/12 passos ok"
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed real secrets and private paths from the output.
+          required: true
+        - label: I ran `--selftest` and included the output.
+          required: false

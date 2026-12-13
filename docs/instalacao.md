@@ -25,7 +25,7 @@ aceite um binário não verificado. Os hashes estão embutidos nos scripts, um p
 (`x64`/`amd64` e `arm64`).
 
 Ao final, os 9 rulesets do semgrep são pré-baixados para o cache local, para que a primeira
-execução já funcione offline.
+execução não precise baixar regras.
 
 O trivy funciona de forma diferente, e de propósito. Ele recebe `--cache-dir` apontando para
 `cache/trivy` — que fica **vazio**, porque o instalador não pré-aquece nada — junto com

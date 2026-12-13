@@ -1,0 +1,19 @@
+# Hook do pre-commit (https://pre-commit.com).
+# Requer o secscan instalado, os binarios baixados (install.sh / install.ps1) e
+# um executavel `secscan` no PATH apontando para secscan.sh / secscan.cmd.
+# Mesmo contrato do hook do trivy: a ferramenta precisa estar instalada.
+#
+#   repos:
+#     - repo: https://github.com/felixman255-droid/secscan
+#       rev: v1.2.0
+#       hooks:
+#         - id: secscan
+#
+# A varredura completa leva minutos na primeira vez (baixa rulesets). Para o
+# hook, o modo diff e o que faz sentido: so arquivos alterados no commit.
+- id: secscan
+  name: secscan (changed files only)
+  entry: secscan
+  language: system
+  pass_filenames: false
+  args: [".", "--changed", "--fail-on", "alta", "--no-deps", "--no-iac"]

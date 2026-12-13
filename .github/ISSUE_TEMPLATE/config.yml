@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a vulnerability in secscan
+    url: https://github.com/felixman255-droid/secscan/security/advisories/new
+    about: Private disclosure. Do not open a public issue for a security bug in secscan.
+  - name: What secscan does not cover
+    url: https://github.com/felixman255-droid/secscan/blob/main/docs/limites.md
+    about: Read the limits before reporting a missing detection.

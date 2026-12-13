@@ -33,7 +33,7 @@ jobs:
           python-version: "3.12"
 
       - name: Cache dos binarios e do venv
-        uses: actions/cache@v5
+        uses: actions/cache@v4
         with:
           path: |
             .secscan/bin
@@ -64,8 +64,12 @@ jobs:
       - name: Localizar o SARIF gerado
         if: always()
         run: |
-          latest="$(ls -d "$SECSCAN_DIR"/security-report/*/ 2>/dev/null | tail -1)"
-          echo "SARIF_PATH=${latest}secscan.sarif" >> "$GITHUB_ENV"
+          sarif="$(find "$SECSCAN_DIR/security-report" -name secscan.sarif -print -quit 2>/dev/null || true)"
+          if [ -n "$sarif" ]; then
+            echo "SARIF_PATH=$sarif" >> "$GITHUB_ENV"
+          else
+            echo "Nenhum SARIF gerado (a varredura nao chegou ao fim)." >&2
+          fi
 
       - name: Publicar SARIF
         if: always() && env.SARIF_PATH != ''

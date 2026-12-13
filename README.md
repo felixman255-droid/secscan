@@ -2,68 +2,51 @@
 
 # secscan
 
-### Um comando. Quatro camadas. Um relatório que diz o que corrigir primeiro.
+### One command. Six layers. A report that says what to fix first.
 
-Procura segredos vazados, dependências vulneráveis, código perigoso e infraestrutura insegura no **seu próprio** projeto.
+Finds leaked secrets, vulnerable dependencies, dangerous code, insecure infrastructure,
+credentials shipped to the browser and missing Supabase RLS — **without sending your code anywhere**.
 
 [![tests](https://github.com/felixman255-droid/secscan/actions/workflows/test.yml/badge.svg)](https://github.com/felixman255-droid/secscan/actions/workflows/test.yml)
-![versão](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffelixman255-droid%2Fsecscan%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=vers%C3%A3o&color=3fb950)
-![Windows e Linux](https://img.shields.io/badge/testado_em-Windows_%7C_Linux-0078d4)
+![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Ffelixman255-droid%2Fsecscan%2Fmain%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=3fb950)
+![Windows, Linux and macOS](https://img.shields.io/badge/tested_on-Windows_%7C_Linux_%7C_macOS-0078d4)
 ![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)
-[![Plugin do Claude Code](https://img.shields.io/badge/Claude_Code-plugin-d97757)](#instalação-rápida)
+[![Claude Code plugin](https://img.shields.io/badge/Claude_Code-plugin-d97757)](#install)
 [![License: MIT](https://img.shields.io/badge/license-MIT-f4c430)](LICENSE)
 
-[Instalar](#instalação-rápida) · [Usar](#uso-pela-linha-de-comando) · [Exemplo de relatório](examples/relatorio.md) · [Documentação](#documentação)
+[Português](README.pt-BR.md) · [Install](#install) · [Usage](#usage) · [What it does not cover](docs/limites.md)
 
 </div>
 
-![Antes e depois: um projeto fictício com segredo, injeção, cripto fraca, CVE e contêiner root; depois do secscan, 31 achados ordenados por severidade](docs/assets/antes-depois.svg)
+**The promise is narrow and it is the whole point:** secscan never reports "clean" when a layer
+did not run. If a parser breaks, a tool times out or a ruleset fails to load, the layer is marked
+`FAILED` and the process exits `2`. A security scan that quietly returns zero findings is worse
+than no scan at all.
 
-<table>
-<tr>
-<td width="33%" valign="top">
+| | |
+|---|---|
+| **Deterministic** | Same repo, same tools, same findings. No model in the loop, no tokens, no variance. |
+| **Local** | Your code and secrets stay on your machine. The one network call in a scan is osv-scanner sending package names and versions to the OSV API (`--no-deps` turns it off). Semgrep runs with `--metrics off`; Trivy uses the checks bundled in the binary. |
+| **Fail-closed** | Exit `2` means incomplete. CI fails. The Markdown report says so before any finding. |
+| **Agent-ready** | `findings.json` with a stable schema, fingerprints and `complete: false` when a layer broke. |
 
-**Sem o secscan**
+## Layers
 
-Quatro ferramentas, quatro formatos de saída e quatro jeitos de ignorar ruído. Uma delas falha em silêncio e o projeto parece limpo.
-
-</td>
-<td width="33%" valign="top">
-
-**Com o secscan**
-
-Um relatório por severidade, com a versão que corrige cada dependência. Camada que falha aparece como `FALHOU`, com código de saída `2`.
-
-</td>
-<td width="33%" valign="top">
-
-**Feito para agentes**
-
-Peça "audite este projeto". O agente roda o scan, confere as camadas e separa o que é provável falso positivo.
-
-</td>
-</tr>
-</table>
-
-## Como funciona
-
-![Fluxo: o projeto passa por gitleaks, osv-scanner, semgrep e trivy; os resultados são consolidados por severidade, com baseline, e viram relatorio.md, secscan.sarif e JSONs brutos](docs/assets/como-funciona.svg)
-
-## As quatro camadas
-
-| Camada | Ferramenta | Pega o quê |
+| Layer | Tool | Catches |
 |---|---|---|
-| Segredos | [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 | token, chave de API, senha commitada |
-| Dependências | [osv-scanner](https://github.com/google/osv-scanner) 2.7.1 | CVE em biblioteca de terceiros, com nota CVSS |
-| Código (SAST) | [semgrep](https://semgrep.dev) 1.187 | injeção SQL, `eval`, `shell=True`, cripto fraca, XSS |
-| Infraestrutura | [trivy](https://trivy.dev) 0.76.2 | Dockerfile e k8s inseguros: root, `privileged`, segredo em `ENV` |
+| Secrets | [gitleaks](https://github.com/gitleaks/gitleaks) 8.30.1 | tokens, API keys, committed passwords — working tree **and** git history |
+| Dependencies | [osv-scanner](https://github.com/google/osv-scanner) 2.7.1 | CVEs in third-party libraries, with CVSS and fixed version |
+| Code (SAST) | [semgrep](https://semgrep.dev) 1.187 | SQL injection, `eval`, `shell=True`, weak crypto, XSS, plus compose rules |
+| Infrastructure | [trivy](https://trivy.dev) 0.76.2 | insecure Dockerfile / Kubernetes / Terraform: root user, no healthcheck |
+| Client bundle | built-in | server env values embedded in `.next`/`dist`, `NEXT_PUBLIC_*` holding a secret, `service_role` JWT in the browser |
+| Supabase RLS | built-in | tables created by a migration without `enable row level security`, policies with `using (true)` |
 
-Todas gratuitas. A camada de infraestrutura só roda quando há `Dockerfile`, `*.tf` ou manifesto
-k8s; `docker-compose.yml` **não** é escaneado por ela. Detalhes em [limites](docs/limites.md).
+Every tool is free and pinned. Binaries are verified against the official SHA-256 before first
+use. The bundle and RLS layers are pure Python: no network, no extra binary.
 
-## Instalação rápida
+## Install
 
-**Windows**
+**Windows** (no WSL, no Docker)
 
 ```powershell
 git clone https://github.com/felixman255-droid/secscan.git
@@ -79,113 +62,193 @@ cd secscan
 bash install.sh
 ```
 
-Os binários são conferidos contra o SHA-256 oficial da release. Nada é instalado no sistema.
-
-**Como skill do Claude Code:** clonar em `~/.claude/skills/secscan` e rodar o instalador lá.
-
-**Como plugin do Claude Code** (2.1.275 ou mais novo):
+**As a Claude Code plugin** (2.1.275+)
 
 ```text
 /plugin install secscan --marketplace felixman255-droid/secscan
 ```
 
-No plugin, rodar o instalador uma vez na pasta dele; atualizações não exigem reinstalar, salvo
-quando as versões das ferramentas mudam. Mais em [instalação](docs/instalacao.md).
+Run the installer once inside the plugin directory. Details in [installation](docs/instalacao.md).
 
-## Uso pela linha de comando
+**Verify the install before trusting a scan** — offline, about a second:
 
 ```bash
-./secscan.sh                          # pasta atual
-./secscan.sh ../meu-projeto           # pasta específica
-./secscan.sh ../meu-projeto --history # inclui o histórico do git
+./secscan.sh --selftest
+# 12/12 passos ok
+```
+
+`--selftest` feeds the parsers with bundled real-world samples, checks every binary, the score
+and the baseline round-trip. It does not measure detection quality; it proves the wiring is not
+broken — which is exactly the failure mode that produces a false "clean".
+
+## Usage
+
+```bash
+./secscan.sh                             # current folder
+./secscan.sh ../my-project               # specific folder
+./secscan.sh ../my-project --history     # include full git history
+./secscan.sh ../my-project --changed     # only files changed since HEAD
+./secscan.sh ../my-project --since origin/main
+./secscan.sh . --profile vibe            # AI-generated app: fail at medium
 ```
 
 ```powershell
-& ".\secscan.cmd" "..\meu-projeto"
+& ".\secscan.cmd" "..\my-project"
 ```
 
-| Flag | Efeito |
+| Flag | Effect |
 |---|---|
-| `--out DIR` | pasta de saída (padrão `security-report`) |
-| `--history` | gitleaks varre o histórico **além** do working tree |
-| `--baseline ARQ` | achados aceitos (padrão `<alvo>/.secscanignore`) |
-| `--write-baseline` | grava o baseline com os achados atuais e encerra |
-| `--fail-on NÍVEL` | `critica`, `alta` (padrão), `media`, `baixa` ou `nunca` |
-| `--semgrep-config p/...` | troca o [ruleset](docs/rulesets.md); lista separada por vírgula |
-| `--no-stack-rules` | não adiciona os rulesets da stack detectada |
-| `--exclude-rule ID` | desliga uma regra; o relatório declara a exclusão |
-| `--reveal-secrets` | não redige segredos no JSON |
-| `--keep N` | quantos relatórios manter (padrão 20; `0` = todos) |
-| `--allow-tool-failure` | não sai com 2 quando uma ferramenta quebra |
-| `--no-secrets` `--no-deps` `--no-sast` `--no-iac` | pula uma camada |
-| `--iac` | força a camada de infraestrutura |
-| `--home` | mostra onde ficam as ferramentas |
-| `-v` | mostra a saída das ferramentas |
+| `--out DIR` | output folder (default `security-report`) |
+| `--history` | gitleaks scans git history **in addition to** the working tree |
+| `--changed` / `--since REF` | only findings in changed files (git) |
+| `--baseline FILE` | accepted findings (default `<target>/.secscanignore`) |
+| `--write-baseline` | write current findings to the baseline and exit |
+| `--fail-on LEVEL` | `critica`, `alta` (default), `media`, `baixa`, `nunca` |
+| `--fail-on-score N` | exit `1` when the 0–100 score is below `N` |
+| `--profile vibe` | fail on medium (bundle, RLS and compose rules are on by default) |
+| `--fix-dry-run` | write `fix.patch` with the fixes semgrep computed — never applies it |
+| `--selftest` | verify binaries and parsers offline, then exit |
+| `--init` | create `.secscanignore` and a GitHub Actions workflow in the target |
+| `--semgrep-config p/...` | replace the [ruleset](docs/rulesets.md); comma-separated list |
+| `--exclude-rule ID` | disable a rule; the report declares it with the suppressed count |
+| `--reveal-secrets` | do not redact secrets in the JSON (needed to revoke a credential) |
+| `--no-secrets` `--no-deps` `--no-sast` `--no-iac` `--no-bundle` `--no-rls` | skip a layer |
+| `--keep N` | how many reports to keep (default 20; `0` = all) |
+| `--home` | print where the tools live |
+| `-v` | stream tool output |
 
-| Código de saída | Significado |
+| Exit code | Meaning |
 |---|---|
-| `0` | nada na severidade de `--fail-on` ou acima |
-| `1` | achado na severidade de `--fail-on` |
-| `2` | **alguma ferramenta falhou: varredura incompleta** |
+| `0` | nothing at or above `--fail-on` |
+| `1` | finding at `--fail-on` (or score below `--fail-on-score`) |
+| `2` | **a layer failed: the scan is incomplete** |
 
-## Uso por agente, em linguagem natural
+## Output
 
-Com a skill ou o plugin instalado (ou com o `AGENTS.md` no Codex, Cursor e afins), basta pedir:
+Each run writes to `security-report/<timestamp>/`:
 
-```text
-Audite a segurança de ../meu-projeto
-Procure chaves vazadas neste repositório, inclusive no histórico
-Essa dependência tem CVE?
+| File | For |
+|---|---|
+| `relatorio.md` | humans: layers, scope, summary, findings, full messages, CWE/OWASP, suggested fix |
+| `findings.json` | agents: stable schema (`schema_version: "1.0"`), merged findings, `complete`, `score` |
+| `score.json` | CI and badges: `{score, grade, complete, threshold}` |
+| `secscan.sarif` | GitHub code scanning, GitLab, Azure DevOps |
+| `fix.patch` | optional: unified diff of suggested fixes (`--fix-dry-run`) |
+| `gitleaks.json`, `osv.json`, `semgrep.json`, `trivy.json` | raw evidence |
+
+The same issue found by two tools is **one** item. A JWT flagged by gitleaks, semgrep and the
+bundle layer appears once, with `"tools": ["bundle", "gitleaks", "semgrep"]` — otherwise the count
+at the top stops meaning "how many problems exist".
+
+### Score
+
+`score = 100 - 25×critical - 10×high - 3×medium - 1×low`. Deterministic, no model.
+A failed layer caps the score at 49: an incomplete scan cannot look good.
+
+| Grade | Score |
+|---|---|
+| A | 90–100 |
+| B | 80–89 |
+| C | 70–79 |
+| D | 60–69 |
+| F | 0–59 |
+
+README badge (shields.io endpoint):
+
+```markdown
+![secscan](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/USER/REPO/main/secscan-badge.json)
 ```
 
-O agente roda o `secscan`, confere se alguma camada falhou, resume por severidade e separa o que
-é provável falso positivo.
+Write `secscan-badge.json` from `score.json` in CI — see [examples/badge.json](examples/badge.json):
 
-## Exemplo de saída
+```bash
+python - <<'PY'
+import json
+d = json.load(open("security-report/latest/score.json"))
+print(json.dumps({"schemaVersion": 1, "label": "secscan",
+                  "message": f"{d['score']} ({d['grade']})",
+                  "color": "brightgreen" if d["score"] >= 80 else
+                           "orange" if d["score"] >= 60 else "red"}))
+PY
+```
 
-Trecho de [examples/relatorio.md](examples/relatorio.md), gerado de um projeto fictício:
+## CI
 
-| Sev | Ferramenta | Local | Descricao | Corrigir para |
-|---|---|---|---|---|
-| CRÍTICA | gitleaks | `app.py:4` | Segredo exposto: github-pat | - |
-| CRÍTICA | osv-scanner | `requirements.txt` | pyyaml 5.1.0 - PYSEC-2020-96 | 5.3.1 |
-| ALTA | trivy | `Dockerfile` | DS-0002 - Image user should not be 'root' | - |
-| MÉDIA | semgrep | `app.py:16` | Detected MD5 hash algorithm which is considered insecure... | - |
-| BAIXA | trivy | `Dockerfile` | DS-0026 - No HEALTHCHECK defined | - |
+Drop-in composite action:
 
-Cada execução grava `relatorio.md`, `secscan.sarif` e os JSONs brutos. O relatório traz a seção
-**Escopo**, com o que cada camada deixou de fora.
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v5
+    with: { fetch-depth: 0 }        # --history needs it
+  - uses: felixman255-droid/secscan@main
+    id: secscan
+    with:
+      fail-on: high
+      fail-on-score: 70
+  - uses: github/codeql-action/upload-sarif@v3
+    if: always()
+    with:
+      sarif_file: ${{ steps.secscan.outputs.sarif }}
+```
 
-## Silenciar ruído: quatro níveis
+`--init` writes a complete workflow (with SARIF upload) into the target project. There is also a
+[pre-commit hook](.pre-commit-hooks.yaml) that scans only changed files.
 
-| Nível | Mecanismo | Alcance | Aparece no relatório |
+## What it does not do
+
+- **No LLM verification.** Findings are not ranked by an AI and a snippet is not proven
+  exploitable. That is a deliberate trade: deterministic and private beats fluent and unverifiable.
+  If you want a model to reason over the findings, feed it `findings.json`.
+- **No exploit, no network scan.** This is static analysis of your own code.
+- **No `docker-compose` via Trivy.** Trivy 0.76 does not scan compose; secscan ships structural
+  semgrep rules for `privileged`, `docker.sock`, `host network` and `user: root`. They do not
+  resolve anchors or `extends`.
+- **No deep taint tracking.** Semgrep community rules, not Semgrep Pro / CodeQL. For data-flow
+  proofs, run those too.
+- **No `.env` values in the bundle without a build.** The bundle layer reads `.env` and searches
+  `.next`/`dist`; if there is no build output, it can only see public env literals in source.
+- **No translated prose yet.** `relatorio.md` is written in Portuguese. `findings.json` is
+  language-neutral: English keys, `severity_en` (`CRITICAL`/`HIGH`/...), stable `category` slugs.
+
+Full list: [limits](docs/limites.md).
+
+## Silencing noise: four levels
+
+| Level | Mechanism | Scope | Appears in the report |
 |---|---|---|---|
-| 1. Linha | `# nosemgrep: <id>` | um ponto do código | não |
-| 2. Caminho | `.semgrepignore` | diretórios, no semgrep | só o aviso em **Escopo** |
-| 3. Regra | `--exclude-rule <id>` | uma regra no projeto todo | **Regras desativadas**, com a contagem |
-| 4. Achado | `.secscanignore` (baseline) | um achado julgado | **Aceitos por baseline** |
+| 1. Line | `# nosemgrep: <id>` | one point in the code | no |
+| 2. Path | `.semgrepignore` | directories, in semgrep | warning under **Scope** |
+| 3. Rule | `--exclude-rule <id>` | one rule, whole project | **Disabled rules**, with count |
+| 4. Finding | `.secscanignore` (baseline) | one judged finding | **Accepted by baseline** |
 
-Exemplo de baseline: [examples/.secscanignore](examples/.secscanignore). Antes de aceitar
-qualquer coisa, ler [baseline e supressão](docs/baseline-e-supressao.md).
+Baseline fingerprints do not include line numbers, so moving code does not resurrect a finding.
+Read [baseline and suppression](docs/baseline-e-supressao.md) before accepting anything.
 
-## Documentação
+## Documentation
 
-| Página | Conteúdo |
+| Page | Content |
 |---|---|
-| [Instalação](docs/instalacao.md) | verificação de hashes, uso offline, compatibilidade com agentes |
-| [Baseline e supressão](docs/baseline-e-supressao.md) | fingerprint, os três baldes da triagem, primeira execução |
-| [Rulesets](docs/rulesets.md) | stacks detectadas, troca de ruleset, docker-compose |
-| [Limites](docs/limites.md) | o que não é coberto, severidades, dados sensíveis |
-| [Desenvolvimento](docs/desenvolvimento.md) | testes, contrato do projeto, saídas, CI |
-| [Armadilhas](docs/armadilhas.md) | o que não regredir no código |
+| [Installation](docs/instalacao.md) | hash verification, offline use, agent compatibility |
+| [Baseline and suppression](docs/baseline-e-supressao.md) | fingerprints, the three triage buckets, first run |
+| [Rulesets](docs/rulesets.md) | detected stacks, switching rulesets, compose |
+| [Limits](docs/limites.md) | what is not covered, severities, sensitive data |
+| [Development](docs/desenvolvimento.md) | tests, project contract, CI |
+| [Pitfalls](docs/armadilhas.md) | tool behaviours that must not regress |
+| [Demo script](docs/demo.md) | 40-second recording script |
+| [Case files](docs/trophy-case.md) | six reproducible examples, with the output |
+| [Distribution](docs/distribution.md) | where secscan is listed and how to add it |
 
-Para CI, há um workflow pronto em [examples/github-actions.yml](examples/github-actions.yml).
+The reference pages above `docs/limites.md` … `docs/armadilhas.md` are written in Portuguese;
+`README.md`, `SKILL.md`, `SECURITY.md` and the three pages added in 1.2.0 are in English.
 
-## Uso autorizado
+## Authorized use
 
-Para auditar código que é seu ou que você tem autorização para testar. Testar sistema de terceiros
-sem permissão escrita é crime no Brasil (Lei 12.737/2012) e na maioria das jurisdições.
+Scan code you own or have written permission to test. Testing third-party systems without
+permission is a crime in Brazil (Law 12.737/2012) and most jurisdictions.
 
-## Licença
+## License
 
-MIT. Veja [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

@@ -10,17 +10,16 @@
 | Dependências | [osv-scanner](https://github.com/google/osv-scanner) 2.7.1 | CVE em biblioteca de terceiros, com nota CVSS |
 | Código (SAST) | [semgrep](https://semgrep.dev) 1.187 | injeção SQL, `eval`, `shell=True`, cripto fraca, XSS |
 | Infraestrutura | [trivy](https://trivy.dev) 0.76.2 | Dockerfile e k8s inseguros: container como root, `privileged`, segredo em `ENV` |
+| Bundle do cliente | embutida | valor de servidor em `.next`/`dist`, `NEXT_PUBLIC_*` com segredo, JWT `service_role` |
+| RLS do Supabase | embutida | tabela sem `enable row level security`, policy `using (true)` |
 
-Todas gratuitas. Depois da primeira execução, rodam offline.
+Todas gratuitas. Depois da instalação, só a camada de dependências usa rede: o osv-scanner envia
+nome e versão dos pacotes à API do OSV (`--no-deps` desliga).
 
 A camada de infraestrutura só roda quando existe `Dockerfile`, `*.tf` ou manifesto k8s no
 projeto — sem isso ela aparece como "pulado", sem custo de tempo. Para forçar mesmo assim, use
-`--iac`.
-
-**`docker-compose.yml` não é escaneado.** O Trivy 0.76 não tem scanner de compose (`Detected
-config files num=0`), então o arquivo não ativa a camada. Se o projeto só tiver compose, o
-relatório diz isso explicitamente em vez de reportar "limpo" — fingir cobertura seria pior que
-admitir a lacuna.
+`--iac`. `docker-compose.yml` não é lido pelo trivy; as regras estruturais do semgrep cobrem
+`privileged`, `docker.sock`, `host network` e `user: root`, sem resolver âncora nem `extends`.
 
 O Trivy entra **só com o scanner `misconfig`**. Os scanners `vuln` e `secret` dele duplicariam
 o osv-scanner e o gitleaks: mais ruído, zero cobertura nova.
@@ -34,9 +33,9 @@ Trocar de versão exige revalidar o parsing com os testes.
   `node_modules`, `dist`, `build`, `.next`, `.next-*` (builds paralelos do Next, como
   `.next-audit`) e as demais de `SKIP_DIRS`. O semgrep usa uma lista menor. A seção
   **Escopo** do `relatorio.md` mostra o que cada camada deixou de fora.
-- Nenhuma camada lê `.next` e `.next-*`. Por isso **não há checagem automática de variável de
-  servidor embutida por engano no bundle do navegador** (Next.js): conferir à mão em
-  `.next/static` e `.next/server` quando isso importar.
+- Nenhuma camada lê `.next` e `.next-*` — **exceto a camada de bundle**, que lê esses
+  diretórios de propósito para procurar valor de `.env` no que o navegador baixa. Ela cobre o
+  bundle estático; não cobre o que é montado em runtime (SSR, edge function).
 - **SAST não prova exploração.** Aponta padrão de risco. Falso positivo é normal — calibre as
   regras com o tempo.
 - **A camada de dependências precisa de lockfile ou `requirements.txt`.** O osv-scanner lê
@@ -54,9 +53,18 @@ Trocar de versão exige revalidar o parsing com os testes.
 - **A camada de infraestrutura cobre só o que existe em arquivo.** Dockerfile, `.tf` e
   manifesto k8s versionado. Infra provisionada por console, ou imagem construída fora do
   repositório, fica invisível.
-- **`docker-compose.yml` fica de fora.** O Trivy 0.76 não escaneia compose. Um
-  `privileged: true` num compose só aparece se o arquivo for convertido para k8s ou revisado
-  à mão — o `secscan` avisa quando encontra um.
+- **`docker-compose.yml` fica de fora do trivy.** As regras de semgrep (`examples/compose-rules.yml`,
+  ativadas quando há compose) pegam `privileged`, `docker.sock`, `host network` e `user: root`.
+  Elas não resolvem âncora nem `extends`, e outros campos de compose não são cobertos.
+- **A camada de RLS lê só as migrations.** Ela cobra `enable row level security` nas tabelas
+  criadas em `supabase/**/*.sql` e policies `using (true)` (a de `for select` sai como MÉDIA: pode ser
+  catálogo público). RLS ligado por laço `foreach ... in array array[...] loop` é reconhecido; outra forma de SQL dinâmico não. Não consulta o banco: tabela criada
+  pelo console, policy editada à mão ou RLS habilitado fora do repositório não é visto.
+- **A camada de bundle precisa de build.** Sem `.next`, `dist`, `build`, `out` ou
+  `.output/public`, ela só encontra literal de variável pública no fonte. O valor de `.env` só é
+  encontrado se já estiver no artefato de build. O JavaScript de `.next/server` é ignorado (o navegador
+  não baixa; o HTML e o RSC pré-renderizados entram). E-mail, URL sem credencial e nome de provedor não
+  contam como segredo; um segredo com nome neutro e valor curto ou só em minúsculas passa sem aviso.
 - **A detecção de IaC desce até 3 níveis.** Chart Helm em `deploy/charts/app/Chart.yaml` é
   encontrado; em `a/b/c/d/Chart.yaml` (4 níveis) não é, e a camada fica "pulado". O
   `Chart.yaml` é detectado explicitamente porque fica um nível acima de `templates/`, que
@@ -72,8 +80,11 @@ Trocar de versão exige revalidar o parsing com os testes.
 | Código | Significado |
 |---|---|
 | `0` | limpo |
-| `1` | achado na severidade definida em `--fail-on` (padrão `alta`) |
+| `1` | achado na severidade definida em `--fail-on` (padrão `alta`), ou nota abaixo de `--fail-on-score` |
 | `2` | **alguma ferramenta falhou — varredura incompleta** |
+
+A nota é `100 - 25×crítica - 10×alta - 3×média - 1×baixa`, limitada a 0. Camada que falhou
+limita a nota a **49**: uma varredura incompleta não pode parecer boa.
 
 O código `2` existe porque um scanner de segurança que falha em silêncio é pior que um que
 quebra. Se o formato do JSON de uma ferramenta mudar, o secscan marca a camada como `FALHOU`

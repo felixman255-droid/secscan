@@ -6,7 +6,8 @@ Instruções para agentes de código que seguem a convenção `AGENTS.md`
 ## O que é este repositório
 
 `secscan` é um CLI de auditoria de segurança que roda quatro ferramentas gratuitas sobre um
-projeto e consolida o resultado num relatório único por severidade:
+projeto, mais duas camadas de Python puro, e consolida o resultado num relatório único por
+severidade:
 
 | Camada | Ferramenta | Pega o quê |
 |---|---|---|
@@ -14,6 +15,16 @@ projeto e consolida o resultado num relatório único por severidade:
 | Dependências | osv-scanner 2.7.1 | CVE em biblioteca de terceiros, com nota CVSS |
 | Código (SAST) | semgrep 1.187 | injeção SQL, `eval`, `shell=True`, cripto fraca, XSS |
 | Infraestrutura | trivy 0.76.2 | Dockerfile e k8s inseguros: root, `privileged`, segredo em `ENV` |
+| Bundle do cliente | embutida | valor de servidor em `.next`/`dist`, `NEXT_PUBLIC_*` com segredo, JWT `service_role` |
+| RLS do Supabase | embutida | tabela criada por migration sem `enable row level security`, policy `using (true)` |
+
+As duas últimas são Python puro: sem rede, sem binário extra. O `--no-bundle` e o `--no-rls`
+desligam cada uma; `--profile vibe` só muda o limite para MÉDIA — as seis camadas e as regras de
+compose já vêm ligadas por padrão.
+
+O mesmo problema visto por duas ferramentas é **um** item: `merge_findings` funde por
+categoria + local (e, em dependência, por advisory), preservando em `tools` quem o viu. Sem
+isso a contagem no topo deixa de significar "quantos problemas existem".
 
 A camada de infraestrutura roda só quando existe `Dockerfile`, `*.tf` ou manifesto k8s — senão
 aparece como `pulado`. `docker-compose.yml` não é suportado pelo trivy 0.76 e é reportado como
@@ -86,9 +97,11 @@ seção **Aceitos por baseline** (ferramenta, local, regra).
 
 Segredo sem nome de variável ao redor é identificado só pela ordem: não aceitar no baseline.
 
-Nenhuma camada lê `.next` e `.next-*`. Por isso **não há checagem automática de variável de
-servidor embutida por engano no bundle do navegador** (Next.js): conferir à mão em
-`.next/static` e `.next/server` quando isso importar.
+A camada de bundle lê `.env` e procura os valores em `.next`, `dist`, `build`, `out` e
+`.output/public`; sem build ela só vê literal de variável pública no fonte. Ela não prova o
+que o navegador baixou, só o que está no diretório de build. O JavaScript de `.next/server` é
+ignorado (HTML e RSC pré-renderizados entram). E-mail, URL sem credencial e nome de provedor não
+contam como segredo; segredo com nome neutro e valor curto ou só em minúsculas passa sem aviso.
 
 Baseline é para **exceção de contexto**, não para repetição. Ruído de regra (o padrão não se
 aplica à arquitetura do projeto) se resolve com `--exclude-rule`, que o relatório declara junto
@@ -125,9 +138,15 @@ positivo não diz onde agir.
 
 ## Saídas geradas
 
-- `relatorio.md` — estado de cada camada, tabela por severidade (com a coluna `Corrigir para`
-  quando o advisory informa a versão corrigida), instruções de correção
+- `relatorio.md` — estado de cada camada, escopo, tabela por severidade (com a coluna
+  `Corrigir para` quando o advisory informa a versão corrigida), nota, instruções de correção
+- `findings.json` — contrato estável para agentes: schema `1.0`, achados fundidos, `severity_en`,
+  `category`, `cwe`, `fix`, `complete`
+- `score.json` — `{score, grade, complete, threshold}`; nota determinística, limitada a 49
+  quando uma camada falha
 - `secscan.sarif` — SARIF 2.1.0, consumível por GitHub code scanning, GitLab e Azure DevOps
+- `fix.patch` — só com `--fix-dry-run`: diff com as correções que o semgrep calculou. Nunca é
+  aplicado automaticamente
 - `gitleaks.json`, `osv.json`, `semgrep.json`, `trivy.json` — saída bruta
 
 Segredos são redigidos no JSON por padrão. O valor real só aparece com `--reveal-secrets`.

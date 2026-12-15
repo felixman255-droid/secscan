@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1 (2026-12-15)
+
+### Adicionado
+
+- **Pacote no PyPI** como `secscan-kit` (`pipx install secscan-kit`), com o comando `secscan`.
+  Publicação por Trusted Publishing ao criar uma release.
+- Instalado por pip, os dados (`bin/`, `.venv/`, `cache/`) ficam na pasta de dados do usuário,
+  não no `site-packages`. Clone e plugin não mudam.
+
 ## 1.2.0 (2026-12-13)
 
 ### Adicionado

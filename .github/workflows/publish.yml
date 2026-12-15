@@ -51,7 +51,7 @@ jobs:
     # (Settings > Environments > pypi > Required reviewers).
     environment:
       name: pypi
-      url: https://pypi.org/project/secscan/
+      url: https://pypi.org/project/secscan-kit/
     permissions:
       id-token: write # exigido pelo Trusted Publishing; so este job tem
     steps:

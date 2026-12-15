@@ -34,7 +34,7 @@ class TestPackaging(unittest.TestCase):
         p = _projeto()
         for campo in ("name", "version", "description", "readme", "requires-python", "license", "urls"):
             self.assertIn(campo, p)
-        self.assertEqual(p["name"], "secscan")
+        self.assertEqual(p["name"], "secscan-kit")
         self.assertTrue(p["requires-python"].startswith(">=3.11"))
 
     def test_sdist_ships_the_files_pypi_shows(self):

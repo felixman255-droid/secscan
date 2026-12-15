@@ -84,10 +84,10 @@ claim is the incomplete-scan behaviour, and it needs motion to land.
 
 ## PyPI
 
-O pacote se chama `secscan` e instala o comando `secscan`:
+O pacote se chama `secscan-kit` e instala o comando `secscan`:
 
 ```bash
-pipx install secscan   # ou: pip install secscan
+pipx install secscan-kit   # ou: pip install secscan-kit
 ```
 
 A publicação é automática por **Trusted Publishing** (OIDC, sem token): ao criar uma

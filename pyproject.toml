@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "secscan"
+name = "secscan-kit"
 # Mantenha igual ao topo do CHANGELOG.md; tests/test_packaging.py confere.
 version = "1.2.0"
 description = "Varredura de seguranca unificada (segredos, dependencias, SAST, infra, bundle e RLS) em um comando."

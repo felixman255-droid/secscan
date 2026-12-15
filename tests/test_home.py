@@ -51,6 +51,48 @@ class TestDataHome(unittest.TestCase):
             self.assertEqual(s.data_home(sem_manifesto), sem_manifesto)
 
 
+class TestPipInstall(unittest.TestCase):
+    """Instalado por pip o modulo mora em site-packages: nada de gravar bin/, .venv/
+    e cache/ ali (some no upgrade, pode nao ter permissao). Vai para a pasta de dados
+    do usuario."""
+
+    def _site(self, td, pasta="site-packages"):
+        base = Path(td).resolve() / "lib" / "python3.12" / pasta
+        base.mkdir(parents=True)
+        return base
+
+    def _com_env(self, **env):
+        antigo = {k: os.environ.get(k) for k in env}
+        os.environ.update(env)
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+                                 for k, v in antigo.items()])
+
+    def test_site_packages_does_not_keep_data_in_the_package_folder(self):
+        with tempfile.TemporaryDirectory() as td:
+            for pasta in ("site-packages", "dist-packages"):
+                base = self._site(td, pasta)
+                self.assertNotEqual(s.data_home(base), base)
+                self.assertEqual(s.data_home(base).name, "secscan")
+                self.assertFalse(s.data_home(base).is_relative_to(base))
+
+    def test_data_dir_follows_the_platform_conventions(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = self._site(td)
+            if os.name == "nt":
+                self._com_env(LOCALAPPDATA=str(Path(td) / "local"))
+                self.assertEqual(s.data_home(base), Path(td) / "local" / "secscan")
+            elif sys.platform == "darwin":
+                self.assertEqual(s.data_home(base), Path.home() / "Library" / "Application Support" / "secscan")
+            else:
+                self._com_env(XDG_DATA_HOME=str(Path(td) / "xdg"))
+                self.assertEqual(s.data_home(base), Path(td) / "xdg" / "secscan")
+
+    def test_plugin_layout_wins_over_the_site_packages_rule(self):
+        with tempfile.TemporaryDirectory() as td:
+            base = _plugin(td)
+            self.assertEqual(s.data_home(base).name, "secscan-secscan")
+
+
 class TestResolveOut(unittest.TestCase):
     def test_report_inside_versioned_folder_moves_to_data(self):
         base, home = Path("/p/cache/m/n/1"), Path("/p/data/n-m")

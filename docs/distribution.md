@@ -81,3 +81,26 @@ claim is the incomplete-scan behaviour, and it needs motion to land.
 - Do not claim "better than Semgrep/CodeQL". It is a wrapper with a trust contract.
 - Do not publish a benchmark against other scanners without a reproducible harness.
 - Do not submit the same text to five lists in one day; tailor the angle per audience.
+
+## PyPI
+
+O pacote se chama `secscan` e instala o comando `secscan`:
+
+```bash
+pipx install secscan   # ou: pip install secscan
+```
+
+A publicação é automática por **Trusted Publishing** (OIDC, sem token): ao criar uma
+release no GitHub, `.github/workflows/publish.yml` confere que a tag bate com a versão do
+`pyproject.toml`, roda os testes, constrói sdist e wheel e publica no PyPI.
+
+Para lançar uma versão:
+
+1. Atualize `version` no `pyproject.toml` e a entrada do topo do `CHANGELOG.md` (o teste
+   `tests/test_packaging.py` reprova se divergirem).
+2. Crie a release no GitHub com a tag `v<versão>` (ex.: `v1.2.1`).
+3. Aprove o job `publish` no environment `pypi`.
+
+**Limite conhecido:** o pacote do PyPI traz só o `secscan.py`. O gitleaks, o osv-scanner, o
+trivy e o semgrep continuam sendo instalados à parte; `secscan --home` mostra a pasta de dados
+(`bin/` e `.venv/` ficam dentro dela) em vez do `site-packages`.

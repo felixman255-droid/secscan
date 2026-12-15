@@ -1,0 +1,8 @@
+include CHANGELOG.md CONTRIBUTING.md SECURITY.md SKILL.md AGENTS.md
+include install.ps1 install.sh secscan.cmd secscan.sh action.yml .pre-commit-hooks.yaml
+recursive-include .claude-plugin *
+recursive-include tests *.py
+recursive-include docs *.md
+recursive-include examples *
+prune docs/assets
+global-exclude __pycache__ *.py[cod]

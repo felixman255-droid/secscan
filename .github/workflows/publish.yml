@@ -1,0 +1,62 @@
+name: publish
+
+# Publica no PyPI quando uma release e criada no GitHub (Trusted Publishing/OIDC).
+# Nao usa token nem secret: o PyPI confia nesta combinacao exata de repositorio,
+# arquivo de workflow e environment, cadastrada na conta do PyPI.
+on:
+  release:
+    types: [published]
+
+jobs:
+  build:
+    name: Build sdist e wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Tag da release precisa bater com a versao do pyproject.toml
+        run: |
+          VERSION=$(python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::tag '$GITHUB_REF_NAME' != versao '$VERSION' do pyproject.toml"
+            exit 1
+          fi
+      - name: Testes do nucleo
+        run: python -m unittest discover -s tests
+      - name: Build
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Smoke test do wheel num ambiente limpo
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install dist/*.whl
+          /tmp/smoke/bin/secscan --help > /dev/null
+          /tmp/smoke/bin/secscan --home
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publicar no PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    # Environment `pypi`: configure no GitHub com aprovacao manual obrigatoria
+    # (Settings > Environments > pypi > Required reviewers).
+    environment:
+      name: pypi
+      url: https://pypi.org/project/secscan/
+    permissions:
+      id-token: write # exigido pelo Trusted Publishing; so este job tem
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

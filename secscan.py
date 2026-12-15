@@ -42,6 +42,17 @@ from pathlib import Path
 BASE = Path(__file__).resolve().parent
 
 
+def user_data_dir() -> Path:
+    """Pasta de dados do usuario, sem dependencia externa (so stdlib)."""
+    if os.name == "nt":
+        root = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        root = str(Path.home() / "Library" / "Application Support")
+    else:
+        root = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
+    return Path(root) / "secscan"
+
+
 def data_home(base: Path) -> Path:
     """Onde ficam `bin/`, `.venv/` e `cache/`.
 
@@ -52,6 +63,10 @@ def data_home(base: Path) -> Path:
     """
     plugin, mk, cache = base.parent, base.parent.parent, base.parent.parent.parent
     if cache.name != "cache" or not (base / ".claude-plugin" / "plugin.json").is_file():
+        # Instalado por pip: o modulo mora em site-packages, que some no upgrade e
+        # pode ser somente leitura. Dados vao para a pasta de dados do usuario.
+        if {"site-packages", "dist-packages"} & set(base.parts):
+            return user_data_dir()
         return base
     ident = re.sub(r"[^A-Za-z0-9_-]", "-", f"{plugin.name}@{mk.name}")
     return cache.parent / "data" / ident

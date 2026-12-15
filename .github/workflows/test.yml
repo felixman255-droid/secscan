@@ -26,3 +26,23 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Testes do nucleo
         run: python -m unittest discover -s tests -v
+
+  package:
+    # Garante no PR que o sdist e o wheel constroem e instalam, e nao so no dia da release.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Build e twine check
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check --strict dist/*
+      - name: Wheel instala e o comando secscan roda
+        run: |
+          python -m venv /tmp/smoke
+          /tmp/smoke/bin/pip install dist/*.whl
+          /tmp/smoke/bin/secscan --help > /dev/null
+          /tmp/smoke/bin/secscan --home

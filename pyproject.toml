@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secscan-kit"
+# Mantenha igual ao topo do CHANGELOG.md; tests/test_packaging.py confere.
+version = "1.2.0"
+description = "Varredura de seguranca unificada (segredos, dependencias, SAST, infra, bundle e RLS) em um comando."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "felixman255-droid" }]
+keywords = ["security", "sast", "secrets", "gitleaks", "semgrep", "osv-scanner", "trivy", "supabase", "sarif"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+    "Topic :: Software Development :: Quality Assurance",
+]
+# So biblioteca padrao. gitleaks, osv-scanner, semgrep e trivy sao ferramentas
+# externas, instaladas a parte (veja docs/instalacao.md).
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/felixman255-droid/secscan"
+Documentation = "https://github.com/felixman255-droid/secscan/tree/main/docs"
+Changelog = "https://github.com/felixman255-droid/secscan/blob/main/CHANGELOG.md"
+Issues = "https://github.com/felixman255-droid/secscan/issues"
+
+[project.scripts]
+secscan = "secscan:main"
+
+[tool.setuptools]
+py-modules = ["secscan"]

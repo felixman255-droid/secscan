@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 (2026-12-16)
+
+### Adicionado
+
+- **`secscan --install-tools`**: baixa gitleaks, osv-scanner e trivy (versões fixas, SHA-256
+  conferido antes de gravar) e instala o semgrep num venv isolado, na pasta de `--home`. É o
+  caminho para quem instalou pelo PyPI, que traz só o `secscan.py`. As mensagens de ferramenta
+  ausente passam a apontar para ela.
+- Teste que compara a tabela de versões e hashes com `install.sh` e `install.ps1`.
+
 ## 1.2.1 (2026-12-15)
 
 ### Adicionado

@@ -29,13 +29,17 @@ import fnmatch
 import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import urllib.parse
+import urllib.request
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -165,6 +169,187 @@ TRIVY = exe("trivy")
 TRIVY_CACHE = HOME / "cache" / "trivy"
 VENV_DIR = HOME / (".venv/Scripts" if IS_WIN else ".venv/bin")
 SEMGREP = VENV_DIR / ("semgrep.exe" if IS_WIN else "semgrep")
+
+
+# --- instalacao dos scanners (`--install-tools`) -----------------------------
+# Espelha install.sh e install.ps1: versoes fixas, porque o parser depende do
+# formato JSON de cada uma, e SHA-256 conferido ANTES de gravar qualquer coisa.
+# tests/test_install_tools.py compara esta tabela com os dois scripts.
+TOOL_VERSIONS = {"gitleaks": "8.30.1", "osv-scanner": "2.7.1", "trivy": "0.76.2"}
+SEMGREP_VERSION = "1.187.0"
+SEMGREP_PACKS = ("p/default", "p/nodejs", "p/python", "p/golang", "p/java",
+                 "p/ruby", "p/php", "p/rust", "p/csharp")
+
+# (sistema, arquitetura) -> (gitleaks, osv-scanner, trivy)
+_TOOL_SHA = {
+    ("linux", "amd64"): (
+        "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+        "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8",
+        "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf"),
+    ("linux", "arm64"): (
+        "e4a487ee7ccd7d3a7f7ec08657610aa3606637dab924210b3aee62570fb4b080",
+        "983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81",
+        "ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3"),
+    ("darwin", "amd64"): (
+        "dfe101a4db2255fc85120ac7f3d25e4342c3c20cf749f2c20a18081af1952709",
+        "b8420d5485ba792626315f1bf9a5a2046e971d38eea75bf9090c38852dbc3b1b",
+        "e08bb9ea449ecf66c6bfb03cbb8697c503ff33d35fc585c9747e3eaeb7ed4c7b"),
+    ("darwin", "arm64"): (
+        "b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5",
+        "b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3",
+        "ae7ea358326960406b703c77b2ac490190797d80b306b5b50c2a27221da0a5b8"),
+    # install.ps1 so fixa um hash de trivy (64bit): ARM64 usa o mesmo build x64
+    ("windows", "amd64"): (
+        "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+        "7121dcf420aefbbf89a7f0050c4d3094e079ff93afd334dfc96f16b02ec85800",
+        "691f737a7e5566a673c3a74dab9160552ec32101e953b659e5c77443d16dddb6"),
+    ("windows", "arm64"): (
+        "b95f5e4f5c425cedca7ee203d9afd29597e692c4924a12ed42f970537c72cc0f",
+        "5f3998b55c9268f8468502bbcb60645038fd5b145ee5e685e6ae2a32e923afc7",
+        "691f737a7e5566a673c3a74dab9160552ec32101e953b659e5c77443d16dddb6"),
+}
+
+_TRIVY_ASSET = {("linux", "amd64"): "Linux-64bit", ("linux", "arm64"): "Linux-ARM64",
+                ("darwin", "amd64"): "macOS-64bit", ("darwin", "arm64"): "macOS-ARM64"}
+
+
+class ToolInstallError(Exception):
+    """Plataforma sem hash fixado, download adulterado ou arquivo inesperado."""
+
+
+def tools_plan(system: str, machine: str) -> list[dict]:
+    """O que baixar para este sistema: nome, URL, SHA-256, formato e membro."""
+    so = system.lower()
+    arq = {"x86_64": "amd64", "amd64": "amd64", "arm64": "arm64", "aarch64": "arm64"}.get(machine.lower())
+    chave = (so, arq)
+    if chave not in _TOOL_SHA:
+        raise ToolInstallError(f"sem hash fixado para {system}/{machine}: use install.sh ou install.ps1")
+    gl_sha, osv_sha, trv_sha = _TOOL_SHA[chave]
+    gl_arq = "x64" if arq == "amd64" else "arm64"
+    v = TOOL_VERSIONS
+    gh = "https://github.com"
+    if so == "windows":
+        return [
+            {"name": "gitleaks", "kind": "zip", "member": "gitleaks.exe", "sha256": gl_sha,
+             "url": f"{gh}/gitleaks/gitleaks/releases/download/v{v['gitleaks']}/gitleaks_{v['gitleaks']}_windows_{gl_arq}.zip"},
+            {"name": "osv-scanner", "kind": "raw", "member": "osv-scanner.exe", "sha256": osv_sha,
+             "url": f"{gh}/google/osv-scanner/releases/download/v{v['osv-scanner']}/osv-scanner_windows_{arq}.exe"},
+            {"name": "trivy", "kind": "zip", "member": "trivy.exe", "sha256": trv_sha,
+             "url": f"{gh}/aquasecurity/trivy/releases/download/v{v['trivy']}/trivy_{v['trivy']}_windows-64bit.zip"},
+        ]
+    return [
+        {"name": "gitleaks", "kind": "tar.gz", "member": "gitleaks", "sha256": gl_sha,
+         "url": f"{gh}/gitleaks/gitleaks/releases/download/v{v['gitleaks']}/gitleaks_{v['gitleaks']}_{so}_{gl_arq}.tar.gz"},
+        {"name": "osv-scanner", "kind": "raw", "member": "osv-scanner", "sha256": osv_sha,
+         "url": f"{gh}/google/osv-scanner/releases/download/v{v['osv-scanner']}/osv-scanner_{so}_{arq}"},
+        {"name": "trivy", "kind": "tar.gz", "member": "trivy", "sha256": trv_sha,
+         "url": f"{gh}/aquasecurity/trivy/releases/download/v{v['trivy']}/trivy_{v['trivy']}_{_TRIVY_ASSET[chave]}.tar.gz"},
+    ]
+
+
+def _fetch_to(url: str, destino) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": "secscan-install-tools"})
+    with urllib.request.urlopen(req, timeout=120) as r, open(destino, "wb") as f:
+        shutil.copyfileobj(r, f)
+
+
+def _sha256_of(caminho) -> str:
+    h = hashlib.sha256()
+    with open(caminho, "rb") as f:
+        for bloco in iter(lambda: f.read(1 << 20), b""):
+            h.update(bloco)
+    return h.hexdigest()
+
+
+def _extrai_membro(item: dict, baixado: Path, destino: Path) -> None:
+    """Grava so o membro pedido, lendo-o pelo nome: nada de extrair o arquivo inteiro."""
+    if item["kind"] == "raw":
+        shutil.copyfile(baixado, destino)
+        return
+    if item["kind"] == "zip":
+        with zipfile.ZipFile(baixado) as zf:
+            if item["member"] not in zf.namelist():
+                raise ToolInstallError(f"{item['name']}: '{item['member']}' nao esta no arquivo baixado")
+            destino.write_bytes(zf.read(item["member"]))
+        return
+    with tarfile.open(baixado, "r:gz") as tf:
+        try:
+            membro = tf.getmember(item["member"])
+        except KeyError:
+            raise ToolInstallError(f"{item['name']}: '{item['member']}' nao esta no arquivo baixado") from None
+        fonte = tf.extractfile(membro)
+        if fonte is None:
+            raise ToolInstallError(f"{item['name']}: '{item['member']}' nao e um arquivo")
+        destino.write_bytes(fonte.read())
+
+
+def install_tools(home: Path = None, system: str = None, machine: str = None, plan=None,
+                  fetch=None, run=None, out=print, with_semgrep: bool = True) -> int:
+    """Baixa gitleaks, osv-scanner e trivy (SHA-256 conferido) e instala o semgrep num venv.
+
+    0 = tudo instalado; 2 = algo falhou (nada adulterado e deixado no lugar).
+    """
+    home = Path(home) if home else HOME
+    fetch = fetch or _fetch_to
+    run = run or subprocess.run
+    bin_dir = home / "bin"
+    try:
+        itens = plan if plan is not None else tools_plan(system or platform.system(),
+                                                         machine or platform.machine())
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="secscan-") as tmp:
+            for item in itens:
+                out(f"> {item['name']} {TOOL_VERSIONS.get(item['name'], '')}".rstrip())
+                baixado = Path(tmp) / (item["name"] + ".download")
+                fetch(item["url"], baixado)
+                obtido = _sha256_of(baixado)
+                if obtido != item["sha256"]:
+                    baixado.unlink(missing_ok=True)
+                    raise ToolInstallError(
+                        f"{item['name']}: checksum nao confere (esperado {item['sha256']}, "
+                        f"obtido {obtido}). Binario descartado.")
+                out("  sha256 ok")
+                pronto = Path(tmp) / ("pronto-" + item["member"])
+                _extrai_membro(item, baixado, pronto)
+                alvo = bin_dir / item["member"]
+                pronto.chmod(0o755)
+                os.replace(pronto, alvo)
+    except ToolInstallError as e:
+        out(f"erro: {e}")
+        return 2
+    except OSError as e:
+        out(f"erro: {e}")
+        return 2
+
+    if with_semgrep:
+        venv = home / ".venv"
+        py = venv / ("Scripts/python.exe" if IS_WIN else "bin/python")
+        sg = venv / ("Scripts/semgrep.exe" if IS_WIN else "bin/semgrep")
+        out(f"> semgrep {SEMGREP_VERSION} (venv isolado, versao fixa)")
+        for cmd in ([sys.executable, "-m", "venv", str(venv)],
+                    [str(py), "-m", "pip", "install", "--quiet", "--upgrade", "pip"],
+                    [str(py), "-m", "pip", "install", "--quiet", f"semgrep=={SEMGREP_VERSION}"]):
+            try:
+                r = run(cmd, capture_output=True, text=True)
+            except OSError as e:
+                out(f"erro: {e}")
+                return 2
+            if r.returncode != 0:
+                out(f"erro: falhou: {' '.join(cmd[:4])}")
+                return 2
+        out("> pre-cache dos rulesets (permite rodar offline depois)")
+        for pack in SEMGREP_PACKS:
+            try:
+                r = run([str(sg), "scan", "--config", pack, "--validate"],
+                        capture_output=True, text=True)
+                ok = r.returncode == 0
+            except OSError:
+                ok = False
+            out(f"  {pack}" if ok else
+                f"  aviso: {pack} nao pode ser baixado agora (sera buscado na primeira execucao)")
+    out(f"\nInstalado em: {home}")
+    out(f"Confira: secscan --selftest")
+    return 0
 
 
 def short(text: str, n: int) -> str:
@@ -2096,7 +2281,7 @@ def selftest_steps():
                           ("semgrep", SEMGREP), ("trivy", TRIVY)):
         passos.append((f"binario {nome}",
                        binario.exists(),
-                       "ok" if binario.exists() else "nao instalado (rode install.sh)"))
+                       "ok" if binario.exists() else "nao instalado (rode secscan --install-tools)"))
 
     def amostra(nome):
         caminho = base / nome
@@ -2265,10 +2450,15 @@ def main():
                     help="cria .secscanignore e o workflow do GitHub Actions no alvo e sai")
     ap.add_argument("--home", action="store_true",
                     help="mostra a pasta onde ficam as ferramentas e sai")
+    ap.add_argument("--install-tools", action="store_true",
+                    help="baixa gitleaks, osv-scanner, trivy e semgrep (versoes fixas, SHA-256 "
+                         "conferido) na pasta de --home e sai; para quem instalou pelo pip")
     args = ap.parse_args()
     if args.home:
         print(HOME)
         return 0
+    if args.install_tools:
+        return install_tools()
 
     if args.selftest:
         passos = selftest_steps()
@@ -2330,7 +2520,7 @@ def main():
 
     if not args.no_deps:
         if not OSV.exists():
-            print(f"  {C['yel']}osv-scanner nao instalado - rode install.sh{C['r']}")
+            print(f"  {C['yel']}osv-scanner nao instalado - rode secscan --install-tools{C['r']}")
         print(f"  {C['dim']}> dependencias (osv-scanner)...{C['r']}")
         f, st, msg, dt = scan_deps(target, outdir, args.verbose)
         findings += f
@@ -2338,7 +2528,7 @@ def main():
 
     if not args.no_sast:
         if not SEMGREP.exists():
-            print(f"  {C['yel']}semgrep nao instalado - rode install.sh{C['r']}")
+            print(f"  {C['yel']}semgrep nao instalado - rode secscan --install-tools{C['r']}")
         print(f"  {C['dim']}> codigo (semgrep)...{C['r']}")
         f, st, msg, dt = scan_code(target, outdir, configs, args.verbose)
         findings += f
@@ -2360,7 +2550,7 @@ def main():
         iac_files = detect_iac(target)
         if iac_files or args.iac:
             if not TRIVY.exists():
-                print(f"  {C['yel']}trivy nao instalado - rode install.sh{C['r']}")
+                print(f"  {C['yel']}trivy nao instalado - rode secscan --install-tools{C['r']}")
             print(f"  {C['dim']}> infra (trivy config)...{C['r']}")
             f, st, msg, dt = scan_iac(target, outdir, args.verbose)
             findings += f

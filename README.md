@@ -62,6 +62,14 @@ cd secscan
 bash install.sh
 ```
 
+**From PyPI** (the package is `secscan-kit`, the command is `secscan`)
+
+```bash
+pipx install secscan-kit
+secscan --install-tools   # gitleaks, osv-scanner, trivy and semgrep: pinned versions, SHA-256 checked
+secscan --selftest
+```
+
 **As a Claude Code plugin** (2.1.275+)
 
 ```text

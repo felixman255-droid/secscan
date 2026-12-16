@@ -48,9 +48,10 @@ lists' inclusion criteria.
 
 ## 4. Package indexes
 
-- **PyPI**: not published. `secscan.py` uses only the standard library, so `pipx install` would
-  work, but the installer also fetches four binaries — a pip package that downloads binaries on
-  first run is a supply-chain surprise. Revisit only with a separate `secscan-bin` package.
+- **PyPI**: published as `secscan-kit` (see the PyPI section below). The package ships only
+  `secscan.py`; nothing is downloaded at install or at scan time. The scanners are fetched only
+  when the user runs `secscan --install-tools`, pinned and SHA-256 verified, so there is no
+  silent download.
 - **Homebrew**: possible via a tap (`brew install felixman255-droid/tap/secscan`). Needs a
   formula that runs `install.sh`; not done.
 - **Docker**: deliberately not offered. The selling point is "no container, no daemon, works on
@@ -101,6 +102,9 @@ Para lançar uma versão:
 2. Crie a release no GitHub com a tag `v<versão>` (ex.: `v1.2.1`).
 3. Aprove o job `publish` no environment `pypi`.
 
-**Limite conhecido:** o pacote do PyPI traz só o `secscan.py`. O gitleaks, o osv-scanner, o
-trivy e o semgrep continuam sendo instalados à parte; `secscan --home` mostra a pasta de dados
-(`bin/` e `.venv/` ficam dentro dela) em vez do `site-packages`.
+O pacote do PyPI traz só o `secscan.py`. Os scanners vêm de `secscan --install-tools`, que
+baixa gitleaks, osv-scanner e trivy em versões fixas com o SHA-256 conferido antes de gravar,
+e instala o semgrep num venv isolado. `secscan --home` mostra a pasta de dados (`bin/` e
+`.venv/` ficam dentro dela, não no `site-packages`). A tabela de versões e hashes em
+`secscan.py` espelha `install.sh` e `install.ps1`; `tests/test_install_tools.py` compara as três
+fontes e reprova se divergirem. Ao trocar a versão de um scanner, atualize os três lugares.

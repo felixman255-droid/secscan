@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "secscan-kit"
 # Mantenha igual ao topo do CHANGELOG.md; tests/test_packaging.py confere.
-version = "1.2.1"
+version = "1.3.0"
 description = "Varredura de seguranca unificada (segredos, dependencias, SAST, infra, bundle e RLS) em um comando."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -26,7 +26,7 @@ classifiers = [
     "Topic :: Software Development :: Quality Assurance",
 ]
 # So biblioteca padrao. gitleaks, osv-scanner, semgrep e trivy sao ferramentas
-# externas, instaladas a parte (veja docs/instalacao.md).
+# externas, instaladas por `secscan --install-tools` (veja docs/instalacao.md).
 dependencies = []
 
 [project.urls]
